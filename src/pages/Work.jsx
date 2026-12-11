@@ -23,13 +23,102 @@ const TOP_PROJECT_ID = 'family-mode-ux-ui';
 function CaseStudyModal({ project, onClose, onSelectProject }) {
   const [showEndPopup, setShowEndPopup] = useState(false);
   const [dismissedId, setDismissedId] = useState(null);
+  const [zoom, setZoom] = useState(1);
+  const [isDraggingPan, setIsDraggingPan] = useState(false);
   const scrollContainerRef = useRef(null);
+  const imageWrapRef = useRef(null);
   const projectEndRef = useRef(null);
   const moreWorkRef = useRef(null);
+  const zoomRef = useRef(1);
+  const pinchRef = useRef(null);
+  const lastTapRef = useRef({ time: 0, x: 0, y: 0 });
+  const touchMoveDistRef = useRef(0);
+  const touchStartPosRef = useRef(null);
+  const panStateRef = useRef(null);
+  const zoomAnimTimerRef = useRef(null);
+  const pinchRafRef = useRef(null);
+
+  const commitZoomImmediately = (targetZoom, scrollLeftTarget, scrollTopTarget) => {
+    const imgEl = imageWrapRef.current;
+    const container = scrollContainerRef.current;
+    const clamped = Math.min(3.5, Math.max(1, Number(targetZoom.toFixed(3))));
+    zoomRef.current = clamped;
+    setZoom(clamped);
+
+    if (imgEl) {
+      imgEl.style.transition = '';
+      imgEl.style.transform = '';
+      imgEl.style.width = `${clamped * 100}%`;
+    }
+    if (container) {
+      container.scrollLeft = clamped <= 1.01 ? 0 : Math.max(0, scrollLeftTarget);
+      container.scrollTop = Math.max(0, scrollTopTarget);
+    }
+  };
+
+  const animateZoomTo = (nextZoom, focalX, focalY) => {
+    const container = scrollContainerRef.current;
+    const imgEl = imageWrapRef.current;
+    const clamped = Math.min(3.5, Math.max(1, Number(nextZoom.toFixed(3))));
+    const baseZoom = zoomRef.current;
+
+    if (!container || !imgEl || Math.abs(baseZoom - clamped) < 0.01) {
+      return;
+    }
+
+    if (zoomAnimTimerRef.current) {
+      clearTimeout(zoomAnimTimerRef.current);
+      zoomAnimTimerRef.current = null;
+    }
+
+    const rect = container.getBoundingClientRect();
+    const mx = (focalX ?? rect.left + rect.width / 2) - rect.left;
+    const my = (focalY ?? rect.top + rect.height / 2) - rect.top;
+    const sL = container.scrollLeft;
+    const sT = container.scrollTop;
+    const relScale = clamped / baseZoom;
+
+    const px = sL + mx;
+    const py = sT + my;
+
+    const maxScrollX = Math.max(0, container.clientWidth * clamped - container.clientWidth);
+    const maxScrollY = Math.max(0, imgEl.offsetHeight * relScale - container.clientHeight);
+    const targetScrollL = clamped <= 1.01 ? 0 : Math.min(maxScrollX, Math.max(0, px * relScale - mx));
+    const targetScrollT = Math.min(maxScrollY, Math.max(0, py * relScale - my));
+
+    const tx = sL - targetScrollL;
+    const ty = sT - targetScrollT;
+
+    imgEl.style.transformOrigin = '0 0';
+    imgEl.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+    imgEl.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${relScale})`;
+
+    zoomAnimTimerRef.current = setTimeout(() => {
+      zoomAnimTimerRef.current = null;
+      commitZoomImmediately(clamped, targetScrollL, targetScrollT);
+    }, 225);
+  };
+
+  const resetZoom = (animate = false) => {
+    if (animate && zoomRef.current > 1.02) {
+      animateZoomTo(1);
+      return;
+    }
+    if (zoomAnimTimerRef.current) {
+      clearTimeout(zoomAnimTimerRef.current);
+      zoomAnimTimerRef.current = null;
+    }
+    if (pinchRafRef.current) {
+      cancelAnimationFrame(pinchRafRef.current);
+      pinchRafRef.current = null;
+    }
+    commitZoomImmediately(1, 0, scrollContainerRef.current?.scrollTop || 0);
+  };
 
   const handleClose = () => {
     setShowEndPopup(false);
     setDismissedId(null);
+    resetZoom(false);
     onClose();
   };
 
@@ -38,6 +127,7 @@ function CaseStudyModal({ project, onClose, onSelectProject }) {
 
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = 0;
+      scrollContainerRef.current.scrollLeft = 0;
     }
 
     const prevOverflow = document.body.style.overflow;
@@ -48,17 +138,170 @@ function CaseStudyModal({ project, onClose, onSelectProject }) {
       if (e.key === 'Escape') {
         setShowEndPopup(false);
         setDismissedId(null);
+        zoomRef.current = 1;
+        setZoom(1);
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
+      if (zoomAnimTimerRef.current) clearTimeout(zoomAnimTimerRef.current);
+      if (pinchRafRef.current) cancelAnimationFrame(pinchRafRef.current);
       document.body.style.overflow = prevOverflow;
       window.lenis?.start();
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [project, onClose]);
+
+  useEffect(() => {
+    const imgEl = imageWrapRef.current;
+    const container = scrollContainerRef.current;
+    if (!project || !imgEl || !container) return undefined;
+
+    const getTouchDist = (touches) => Math.hypot(
+      touches[0].clientX - touches[1].clientX,
+      touches[0].clientY - touches[1].clientY
+    );
+
+    const getTouchMid = (touches) => ({
+      x: (touches[0].clientX + touches[1].clientX) / 2,
+      y: (touches[0].clientY + touches[1].clientY) / 2,
+    });
+
+    const onTouchStart = (e) => {
+      if (e.touches.length === 2) {
+        if (zoomAnimTimerRef.current) {
+          clearTimeout(zoomAnimTimerRef.current);
+          zoomAnimTimerRef.current = null;
+        }
+        const rect = container.getBoundingClientRect();
+        const mid = getTouchMid(e.touches);
+        const mx0 = mid.x - rect.left;
+        const my0 = mid.y - rect.top;
+        const sL = container.scrollLeft;
+        const sT = container.scrollTop;
+
+        imgEl.style.transition = '';
+        imgEl.style.transformOrigin = '0 0';
+
+        pinchRef.current = {
+          startDist: Math.max(getTouchDist(e.touches), 1),
+          baseZoom: zoomRef.current,
+          sL,
+          sT,
+          px: sL + mx0,
+          py: sT + my0,
+          tx: 0,
+          ty: 0,
+          targetZoom: zoomRef.current,
+        };
+        touchStartPosRef.current = null;
+      } else if (e.touches.length === 1) {
+        touchMoveDistRef.current = 0;
+        touchStartPosRef.current = {
+          x: e.touches[0].clientX,
+          y: e.touches[0].clientY,
+        };
+      }
+    };
+
+    const onTouchMove = (e) => {
+      if (e.touches.length === 2 && pinchRef.current) {
+        e.preventDefault();
+        const p = pinchRef.current;
+        const dist = getTouchDist(e.touches);
+        const mid = getTouchMid(e.touches);
+        const rect = container.getBoundingClientRect();
+        const mx = mid.x - rect.left;
+        const my = mid.y - rect.top;
+
+        const targetZoom = Math.min(3.5, Math.max(1, p.baseZoom * (dist / p.startDist)));
+        const relScale = targetZoom / p.baseZoom;
+        const tx = p.sL + mx - p.px * relScale;
+        const ty = p.sT + my - p.py * relScale;
+
+        p.tx = tx;
+        p.ty = ty;
+        p.targetZoom = targetZoom;
+
+        if (pinchRafRef.current) cancelAnimationFrame(pinchRafRef.current);
+        pinchRafRef.current = requestAnimationFrame(() => {
+          imgEl.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${relScale})`;
+        });
+      } else if (e.touches.length === 1 && touchStartPosRef.current) {
+        const dx = e.touches[0].clientX - touchStartPosRef.current.x;
+        const dy = e.touches[0].clientY - touchStartPosRef.current.y;
+        touchMoveDistRef.current = Math.max(touchMoveDistRef.current, Math.hypot(dx, dy));
+      }
+    };
+
+    const onTouchEnd = (e) => {
+      if (e.touches.length < 2 && pinchRef.current) {
+        if (pinchRafRef.current) {
+          cancelAnimationFrame(pinchRafRef.current);
+          pinchRafRef.current = null;
+        }
+        const p = pinchRef.current;
+        pinchRef.current = null;
+        commitZoomImmediately(p.targetZoom, p.sL - p.tx, p.sT - p.ty);
+      }
+      if (e.touches.length === 0 && touchStartPosRef.current && touchMoveDistRef.current < 12) {
+        const now = Date.now();
+        const tap = touchStartPosRef.current;
+        const delta = now - lastTapRef.current.time;
+        const dist = Math.hypot(tap.x - lastTapRef.current.x, tap.y - lastTapRef.current.y);
+        if (delta > 0 && delta < 300 && dist < 36) {
+          const targetZoom = zoomRef.current > 1.05 ? 1 : 2.2;
+          animateZoomTo(targetZoom, tap.x, tap.y);
+          lastTapRef.current = { time: 0, x: 0, y: 0 };
+        } else {
+          lastTapRef.current = { time: now, x: tap.x, y: tap.y };
+        }
+      }
+      if (e.touches.length === 0) {
+        touchStartPosRef.current = null;
+      }
+    };
+
+    imgEl.addEventListener('touchstart', onTouchStart, { passive: true });
+    imgEl.addEventListener('touchmove', onTouchMove, { passive: false });
+    imgEl.addEventListener('touchend', onTouchEnd, { passive: true });
+    imgEl.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+    return () => {
+      imgEl.removeEventListener('touchstart', onTouchStart);
+      imgEl.removeEventListener('touchmove', onTouchMove);
+      imgEl.removeEventListener('touchend', onTouchEnd);
+      imgEl.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [project]);
+
+  const handleMouseDownPan = (e) => {
+    if (zoomRef.current <= 1.02 || e.button !== 0) return;
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    setIsDraggingPan(true);
+    panStateRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: container.scrollLeft,
+      scrollTop: container.scrollTop,
+    };
+  };
+
+  const handleMouseMovePan = (e) => {
+    if (!panStateRef.current || !scrollContainerRef.current) return;
+    const dx = e.clientX - panStateRef.current.startX;
+    const dy = e.clientY - panStateRef.current.startY;
+    scrollContainerRef.current.scrollLeft = panStateRef.current.scrollLeft - dx;
+    scrollContainerRef.current.scrollTop = panStateRef.current.scrollTop - dy;
+  };
+
+  const handleMouseUpPan = () => {
+    panStateRef.current = null;
+    setIsDraggingPan(false);
+  };
 
   const handleScroll = (e) => {
     if (!project?.prototypeUrl) return;
@@ -114,20 +357,38 @@ function CaseStudyModal({ project, onClose, onSelectProject }) {
           onClick={(e) => e.stopPropagation()}
           className="relative w-full max-w-5xl h-full rounded-none sm:rounded-3xl bg-[#080a0f] border-0 sm:border sm:border-white/15 shadow-2xl flex flex-col overflow-hidden"
         >
-          <motion.button
-            type="button"
-            initial={{ opacity: 0, scale: 0.7 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.14, type: 'spring', stiffness: 420, damping: 22 }}
-            whileHover={{ scale: 1.08, rotate: 90 }}
-            whileTap={{ scale: 0.9 }}
-            onClick={() => { playClickSound(); handleClose(); }}
-            onMouseEnter={playHoverSound}
-            aria-label="Close case study viewer"
-            className="absolute top-4 right-4 z-20 p-2.5 rounded-full bg-black/70 hover:bg-black/90 backdrop-blur-md border border-white/25 text-white transition-colors cursor-pointer shadow-lg"
-          >
-            <X className="w-4 h-4" />
-          </motion.button>
+          <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+            <AnimatePresence>
+              {zoom > 1.05 && (
+                <motion.button
+                  type="button"
+                  initial={{ opacity: 0, scale: 0.85 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.85 }}
+                  onClick={() => { playClickSound(); resetZoom(true); }}
+                  className="px-3 py-1.5 rounded-full bg-black/75 hover:bg-black/95 backdrop-blur-md text-white font-mono text-[11px] font-bold uppercase tracking-wider cursor-pointer shadow-lg"
+                  style={{ boxShadow: '0 8px 24px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.22)' }}
+                >
+                  {zoom.toFixed(1)}x &bull; Reset
+                </motion.button>
+              )}
+            </AnimatePresence>
+
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, scale: 0.7 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.14, type: 'spring', stiffness: 420, damping: 22 }}
+              whileHover={{ scale: 1.08, rotate: 90 }}
+              whileTap={{ scale: 0.9 }}
+              onClick={() => { playClickSound(); handleClose(); }}
+              onMouseEnter={playHoverSound}
+              aria-label="Close case study viewer"
+              className="p-2.5 rounded-full bg-black/70 hover:bg-black/90 backdrop-blur-md border border-white/25 text-white transition-colors cursor-pointer shadow-lg"
+            >
+              <X className="w-4 h-4" />
+            </motion.button>
+          </div>
 
           {/* Case Study Body: Crisp Scrollable Image Slices + More Work + Footer */}
           {studyImages.length > 0 ? (
@@ -137,11 +398,28 @@ function CaseStudyModal({ project, onClose, onSelectProject }) {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.08, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
               onScroll={handleScroll}
-              className="flex-1 w-full bg-[#040507] overflow-y-auto overscroll-contain touch-pan-y"
-              style={{ WebkitOverflowScrolling: 'touch' }}
+              className={`flex-1 w-full bg-[#040507] overflow-auto overscroll-contain ${
+                zoom > 1.02 ? (isDraggingPan ? 'cursor-grabbing' : 'cursor-grab') : ''
+              }`}
+              style={{
+                WebkitOverflowScrolling: 'touch',
+                touchAction: zoom > 1.02 ? 'pan-x pan-y' : 'pan-y pinch-zoom',
+              }}
               data-lenis-prevent
             >
-              <div className="flex flex-col w-full bg-[#0d1017]">
+              <div
+                ref={imageWrapRef}
+                onDoubleClick={(e) => animateZoomTo(zoomRef.current > 1.05 ? 1 : 2.2, e.clientX, e.clientY)}
+                onMouseDown={handleMouseDownPan}
+                onMouseMove={handleMouseMovePan}
+                onMouseUp={handleMouseUpPan}
+                onMouseLeave={handleMouseUpPan}
+                className="flex flex-col bg-[#0d1017] will-change-transform"
+                style={{
+                  width: `${zoom * 100}%`,
+                  touchAction: zoom > 1.02 ? 'pan-x pan-y' : 'pan-y pinch-zoom',
+                }}
+              >
                 {studyImages.map((src, idx) => (
                   <img
                     key={src}
@@ -149,17 +427,18 @@ function CaseStudyModal({ project, onClose, onSelectProject }) {
                     alt={`${project.title} case study part ${idx + 1}`}
                     loading="eager"
                     decoding="async"
+                    draggable={false}
                     className="w-full h-auto block select-none"
                   />
                 ))}
               </div>
 
-              <div ref={projectEndRef} className="h-px w-full" />
+              <div ref={projectEndRef} className="h-px w-full sticky left-0" />
 
               {/* More Work Section */}
               <section
                 ref={moreWorkRef}
-                className="w-full bg-[#040507] px-5 sm:px-10 lg:px-12 py-14 sm:py-20 space-y-8 sm:space-y-10"
+                className="w-full sticky left-0 bg-[#040507] px-5 sm:px-10 lg:px-12 py-14 sm:py-20 space-y-8 sm:space-y-10"
                 style={{ borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}
               >
                 <div className="space-y-2">
@@ -183,6 +462,7 @@ function CaseStudyModal({ project, onClose, onSelectProject }) {
                       onOpenCaseStudy={(nextProject) => {
                         setShowEndPopup(false);
                         setDismissedId(null);
+                        resetZoom();
                         onSelectProject?.(nextProject);
                       }}
                     />
@@ -204,7 +484,9 @@ function CaseStudyModal({ project, onClose, onSelectProject }) {
               </section>
 
               {/* Website Footer at the end */}
-              <Footer scrollerRef={scrollContainerRef} />
+              <div className="w-full sticky left-0">
+                <Footer scrollerRef={scrollContainerRef} />
+              </div>
             </motion.div>
           ) : (
             <div className="flex-1 w-full bg-[#0d1017] relative overflow-hidden" data-lenis-prevent>

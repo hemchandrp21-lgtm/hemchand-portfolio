@@ -56,6 +56,16 @@ export const projects = [
     client: 'Quash Laundry Services',
     role: 'UI/UX Designer',
     behanceUrl: 'https://www.behance.net/hemchanpaunika',
+    caseStudyImages: [
+      '/quash_laundry_part_1.webp',
+      '/quash_laundry_part_2.webp',
+      '/quash_laundry_part_3.webp',
+      '/quash_laundry_part_4.webp',
+      '/quash_laundry_part_5.webp',
+      '/quash_laundry_part_6.webp',
+      '/quash_laundry_part_7.webp',
+      '/quash_laundry_part_8.webp'
+    ],
     tools: ['Figma', 'Mobile UX', 'User Journey', 'Design Systems'],
     image: '/quash_laundry_artwork.png',
     summary: 'Effortless door-to-door garment pickup scheduling, order tracking, and service customizer.',
