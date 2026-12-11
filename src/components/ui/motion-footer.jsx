@@ -219,7 +219,7 @@ const MarqueeItem = () => (
   </div>
 );
 
-export function CinematicFooter() {
+export function CinematicFooter({ scrollerRef } = {}) {
   const wrapperRef = useRef(null);
   const giantTextRef = useRef(null);
   const headingRef = useRef(null);
@@ -229,6 +229,8 @@ export function CinematicFooter() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!wrapperRef.current) return;
+
+    const scrollerEl = scrollerRef?.current;
 
     const ctx = gsap.context(() => {
       // Background Parallax
@@ -242,6 +244,7 @@ export function CinematicFooter() {
             ease: "power1.out",
             scrollTrigger: {
               trigger: wrapperRef.current,
+              ...(scrollerEl ? { scroller: scrollerEl } : {}),
               start: "top 90%",
               end: "bottom bottom",
               scrub: 1,
@@ -250,31 +253,37 @@ export function CinematicFooter() {
         );
       }
 
-      // Staggered Content Reveal
-      gsap.fromTo(
-        [headingRef.current, linksRef.current],
-        { y: 40, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          stagger: 0.15,
-          duration: 0.8,
-          ease: "power3.out",
-          scrollTrigger: {
-            trigger: wrapperRef.current,
-            start: "top 80%",
-            toggleActions: "play none none reverse",
-          },
-        }
-      );
+      // Staggered Content Reveal (only gate on ScrollTrigger for main window scroll)
+      if (!scrollerEl && headingRef.current && linksRef.current) {
+        gsap.fromTo(
+          [headingRef.current, linksRef.current],
+          { y: 40, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            stagger: 0.15,
+            duration: 0.8,
+            ease: "power3.out",
+            scrollTrigger: {
+              trigger: wrapperRef.current,
+              start: "top 80%",
+              toggleActions: "play none none reverse",
+            },
+          }
+        );
+      }
     }, wrapperRef);
 
     return () => ctx.revert();
-  }, []);
+  }, [scrollerRef]);
 
   const scrollToTop = () => {
     playClickSound();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (scrollerRef?.current) {
+      scrollerRef.current.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   return (

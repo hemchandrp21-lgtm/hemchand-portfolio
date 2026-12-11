@@ -21,7 +21,7 @@ function RedirectToBehance() {
   const location = useLocation();
   const id = location.pathname.split('/work/')[1] || '';
   const project = projects.find((p) => p.id === id);
-  const targetUrl = project?.behanceUrl || 'https://www.behance.net/hemchanpaunika';
+  const targetUrl = project?.caseStudyImage || project?.pdfUrl || project?.externalUrl || project?.behanceUrl || 'https://www.behance.net/hemchanpaunika';
 
   useEffect(() => {
     window.location.replace(targetUrl);

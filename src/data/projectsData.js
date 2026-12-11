@@ -20,6 +20,32 @@ export const personalInfo = {
 export const projects = [
   // ================= 1. UI/UX & PRODUCT DESIGN =================
   {
+    id: 'family-mode-ux-ui',
+    num: '18',
+    title: 'FAMILY MODE',
+    subtitle: 'Making Space For Family — Mobile App UX/UI Case Study',
+    category: 'UI/UX & Product Design',
+    typeTag: 'Mobile App UX/UI Design',
+    year: '2026',
+    client: 'Personal Concept UX',
+    role: 'UI/UX Product Designer',
+    behanceUrl: 'https://www.behance.net/hemchanpaunika',
+    caseStudyImage: '/family_mode_case_study.webp',
+    caseStudyImages: [
+      '/family_mode_part_1.webp',
+      '/family_mode_part_2.webp',
+      '/family_mode_part_3.webp',
+      '/family_mode_part_4.webp',
+      '/family_mode_part_5.webp'
+    ],
+    pdfUrl: '/family_mode_case_study.pdf',
+    prototypeUrl: 'https://family-mode.vercel.app/screens/screen-1-family-mode-intro/index.html',
+    tools: ['Figma', 'UX Research', 'UX Strategy', 'Mobile UI', 'Prototyping'],
+    image: '/family_mode_thumbnail.webp',
+    summary: 'Making space for family. Bringing people closer with less screen time and more meaningful moments.',
+    aspect: 'aspect-[16/9]'
+  },
+  {
     id: 'quash-laundry-ui-ux',
     num: '01',
     title: 'QUASH LAUNDRY UI UX',

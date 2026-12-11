@@ -8,8 +8,9 @@ import { projects } from '../data/projectsData';
 function SelectedWork() {
   const { accentColor, glowGradient } = useIceFire();
 
-  // Strictly 4 Featured Projects for Homepage Showcase
+  // Featured Projects for Homepage Showcase
   const featuredIds = [
+    'family-mode-ux-ui',
     'resort-hospitality-web-ui',
     'lynk-foods-ecommerce',
     'aftter-illustration',
@@ -21,6 +22,7 @@ function SelectedWork() {
     .filter(Boolean);
 
   const formattedSlides = showcaseProjects.map((proj, idx) => {
+    const hasInPageStudy = Boolean(proj.caseStudyImages?.length || proj.caseStudyImage || proj.pdfUrl);
     const isLive = Boolean(proj.externalUrl);
     const numStr = `0${idx + 1}`;
     const categoryTag = isLive ? 'LIVE WEBSITE' : (proj.category || 'CASE STUDY');
@@ -35,6 +37,7 @@ function SelectedWork() {
       imageAlt: proj.title,
       overlay: `${numStr} • ${categoryTag}`,
       action: actionText,
+      to: hasInPageStudy ? `/work?open=${proj.id}` : undefined,
       href: linkUrl,
       target: '_blank',
     };

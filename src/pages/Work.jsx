@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { projects } from '../data/projectsData';
 import FilmOverlay from '../components/FilmOverlay';
@@ -8,7 +8,7 @@ import Header from '../components/Header';
 import Footer from '../components/Footer';
 import SEOHead from '../components/SEOHead';
 import { playHoverSound, playClickSound } from '../utils/audioEngine';
-import { ExternalLink, Sparkles, Search, Smartphone, Globe, ShoppingBag, Layers, ArrowUpRight, ChevronLeft, ChevronRight, Star, X } from 'lucide-react';
+import { ExternalLink, Sparkles, Search, Smartphone, Globe, ShoppingBag, Layers, ArrowUpRight, ChevronLeft, ChevronRight, Star, X, FileText, Download, Image as ImageIcon } from 'lucide-react';
 
 // Exact 4 Featured Projects from Home Page (SelectedWork.jsx)
 const FEATURED_IDS = [
@@ -18,12 +18,323 @@ const FEATURED_IDS = [
   'nobroker-packers-movers-ux'
 ];
 
-function ProjectCard({ project, isFeatured = false }) {
+const TOP_PROJECT_ID = 'family-mode-ux-ui';
+
+function CaseStudyModal({ project, onClose, onSelectProject }) {
+  const [showEndPopup, setShowEndPopup] = useState(false);
+  const [dismissedId, setDismissedId] = useState(null);
+  const scrollContainerRef = useRef(null);
+  const projectEndRef = useRef(null);
+  const moreWorkRef = useRef(null);
+
+  const handleClose = () => {
+    setShowEndPopup(false);
+    setDismissedId(null);
+    onClose();
+  };
+
+  useEffect(() => {
+    if (!project) return undefined;
+
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.lenis?.stop();
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowEndPopup(false);
+        setDismissedId(null);
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.lenis?.start();
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [project, onClose]);
+
+  const handleScroll = (e) => {
+    if (!project?.prototypeUrl) return;
+    const el = e.currentTarget;
+    const containerRect = el.getBoundingClientRect();
+    const endRect = projectEndRef.current?.getBoundingClientRect();
+    const moreRect = moreWorkRef.current?.getBoundingClientRect();
+
+    if (!endRect) return;
+    const reachedProjectEnd = el.scrollTop > 250 && endRect.top <= containerRect.bottom + 120;
+    const stillBeforeFooter = !moreRect || moreRect.bottom > containerRect.bottom - 120;
+    const shouldShow = reachedProjectEnd && stillBeforeFooter;
+
+    if (shouldShow !== showEndPopup) {
+      setShowEndPopup(shouldShow);
+    }
+  };
+
+  const studyImages = project?.caseStudyImages?.length
+    ? project.caseStudyImages
+    : (project?.caseStudyImage ? [project.caseStudyImage] : []);
+
+  const moreWorkProjects = useMemo(() => {
+    if (!project) return [];
+    const ordered = [
+      ...FEATURED_IDS.map((id) => projects.find((p) => p.id === id)).filter(Boolean),
+      ...projects.filter((p) => !FEATURED_IDS.includes(p.id))
+    ];
+    return ordered.filter((p) => p.id !== project.id).slice(0, 2);
+  }, [project]);
+
+  return (
+    <AnimatePresence>
+      {project && (
+      <motion.div
+        key={project.id}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        onClick={handleClose}
+        data-lenis-prevent
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${project.title} Case Study`}
+        className="fixed inset-0 z-40 bg-black/90 backdrop-blur-xl flex items-center justify-center pt-14 sm:pt-24 pb-0 sm:pb-6 px-0 sm:px-6"
+      >
+        <motion.div
+          initial={{ opacity: 0, scale: 0.92, y: 28 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.95, y: 18 }}
+          transition={{ type: 'spring', stiffness: 320, damping: 28, mass: 0.8 }}
+          onClick={(e) => e.stopPropagation()}
+          className="relative w-full max-w-5xl h-full rounded-none sm:rounded-3xl bg-[#080a0f] border-0 sm:border sm:border-white/15 shadow-2xl flex flex-col overflow-hidden"
+        >
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, scale: 0.7 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: 0.14, type: 'spring', stiffness: 420, damping: 22 }}
+            whileHover={{ scale: 1.08, rotate: 90 }}
+            whileTap={{ scale: 0.9 }}
+            onClick={() => { playClickSound(); handleClose(); }}
+            onMouseEnter={playHoverSound}
+            aria-label="Close case study viewer"
+            className="absolute top-4 right-4 z-20 p-2.5 rounded-full bg-black/70 hover:bg-black/90 backdrop-blur-md border border-white/25 text-white transition-colors cursor-pointer shadow-lg"
+          >
+            <X className="w-4 h-4" />
+          </motion.button>
+
+          {/* Case Study Body: Crisp Scrollable Image Slices + More Work + Footer */}
+          {studyImages.length > 0 ? (
+            <motion.div
+              ref={scrollContainerRef}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.08, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+              onScroll={handleScroll}
+              className="flex-1 w-full bg-[#040507] overflow-y-auto overscroll-contain touch-pan-y"
+              style={{ WebkitOverflowScrolling: 'touch' }}
+              data-lenis-prevent
+            >
+              <div className="flex flex-col w-full bg-[#0d1017]">
+                {studyImages.map((src, idx) => (
+                  <img
+                    key={src}
+                    src={src}
+                    alt={`${project.title} case study part ${idx + 1}`}
+                    loading="eager"
+                    decoding="async"
+                    className="w-full h-auto block select-none"
+                  />
+                ))}
+              </div>
+
+              <div ref={projectEndRef} className="h-px w-full" />
+
+              {/* More Work Section */}
+              <section
+                ref={moreWorkRef}
+                className="w-full bg-[#040507] px-5 sm:px-10 lg:px-12 py-14 sm:py-20 space-y-8 sm:space-y-10"
+                style={{ borderTop: '1px solid rgba(255, 255, 255, 0.1)' }}
+              >
+                <div className="space-y-2">
+                  <span className="text-[11px] font-mono tracking-[0.25em] text-[#A93207] uppercase font-bold block">
+                    CONTINUE EXPLORING
+                  </span>
+                  <h2 className="text-3xl sm:text-5xl font-display font-extrabold uppercase tracking-tight text-white leading-none">
+                    MORE <span className="text-transparent bg-clip-text bg-gradient-to-r from-white via-zinc-200 to-[#A93207]">SELECTED WORK</span>
+                  </h2>
+                  <p className="text-xs sm:text-sm font-mono text-zinc-400 max-w-lg">
+                    Explore more UI/UX case studies, digital products, and visual craft.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 sm:gap-10">
+                  {moreWorkProjects.map((item) => (
+                    <ProjectCard
+                      key={item.id}
+                      project={item}
+                      isFeatured={FEATURED_IDS.includes(item.id)}
+                      onOpenCaseStudy={(nextProject) => {
+                        setShowEndPopup(false);
+                        setDismissedId(null);
+                        onSelectProject?.(nextProject);
+                      }}
+                    />
+                  ))}
+                </div>
+
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => { playClickSound(); handleClose(); }}
+                    onMouseEnter={playHoverSound}
+                    className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-white/5 hover:bg-white hover:text-black text-white font-mono text-xs tracking-[0.18em] font-bold uppercase transition-all duration-300 cursor-pointer group"
+                    style={{ boxShadow: 'inset 0 0 0 1px rgba(255, 255, 255, 0.16)' }}
+                  >
+                    <span>MORE WORK</span>
+                    <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                  </button>
+                </div>
+              </section>
+
+              {/* Website Footer at the end */}
+              <Footer scrollerRef={scrollContainerRef} />
+            </motion.div>
+          ) : (
+            <div className="flex-1 w-full bg-[#0d1017] relative overflow-hidden" data-lenis-prevent>
+              <object
+                data={`${project.pdfUrl}#view=FitH&toolbar=1`}
+                type="application/pdf"
+                className="w-full h-full block"
+              >
+                <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center space-y-5 font-mono">
+                  <FileText className="w-12 h-12 text-[#A93207]" />
+                  <div className="space-y-2 max-w-md">
+                    <p className="text-sm text-white uppercase font-bold">
+                      Inline PDF preview is unavailable in this browser.
+                    </p>
+                    <p className="text-xs text-zinc-400">
+                      Open or download the full {project.title} PDF case study below.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <a
+                      href={project.pdfUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white text-black font-bold text-xs uppercase no-underline hover:bg-[#A93207] hover:text-white transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>OPEN PDF</span>
+                    </a>
+                    <a
+                      href={project.pdfUrl}
+                      download
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/10 border border-white/20 text-white font-bold text-xs uppercase no-underline hover:bg-white/20 transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>DOWNLOAD PDF</span>
+                    </a>
+                  </div>
+                </div>
+              </object>
+            </div>
+          )}
+
+          {/* Interactive Prototype Ending Popup */}
+          <AnimatePresence>
+            {showEndPopup && project.prototypeUrl && dismissedId !== project.id && (
+              <motion.div
+                initial={{ opacity: 0, y: 18, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 12, scale: 0.97 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+                className="absolute bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 max-w-[92vw]"
+              >
+                <div
+                  className="flex items-center gap-3 sm:gap-4 pl-4 sm:pl-5 pr-2 py-2 rounded-full backdrop-blur-xl"
+                  style={{
+                    backgroundColor: 'rgba(8, 10, 15, 0.88)',
+                    boxShadow: '0 16px 40px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.14)',
+                  }}
+                >
+                  <span className="text-xs font-mono uppercase tracking-[0.14em] text-zinc-200 whitespace-nowrap">
+                    Try this on your device
+                  </span>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <a
+                      href={project.prototypeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={playClickSound}
+                      onMouseEnter={playHoverSound}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white text-black hover:bg-zinc-200 font-mono text-[11px] font-bold uppercase tracking-[0.12em] transition-colors no-underline whitespace-nowrap"
+                    >
+                      <span>Open</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => { playClickSound(); setDismissedId(project.id); }}
+                      aria-label="Dismiss prototype prompt"
+                      className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
+      </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function ProjectCard({ project, isFeatured = false, onOpenCaseStudy }) {
+  const [clickPulse, setClickPulse] = useState(null);
+  const openTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (openTimerRef.current) {
+      clearTimeout(openTimerRef.current);
+    }
+  }, []);
+
+  const hasInPageStudy = Boolean(project.caseStudyImages?.length || project.caseStudyImage || project.pdfUrl);
   const isLive = Boolean(project.externalUrl);
-  const linkUrl = project.externalUrl || project.behanceUrl || 'https://www.behance.net/hemchanpaunika';
-  const actionText = isLive ? 'EXPLORE LIVE SITE' : 'BEHANCE CASE STUDY';
-  const cursorLabel = isLive ? 'LIVE SITE ↗' : 'BEHANCE ↗';
+  const linkUrl = project.caseStudyImage || project.pdfUrl || project.externalUrl || project.behanceUrl || 'https://www.behance.net/hemchanpaunika';
+  const actionText = hasInPageStudy ? 'VIEW CASE STUDY' : isLive ? 'EXPLORE LIVE SITE' : 'BEHANCE CASE STUDY';
+  const cursorLabel = hasInPageStudy ? 'VIEW STUDY' : isLive ? 'LIVE SITE ↗' : 'BEHANCE ↗';
   const categoryTag = isLive ? 'LIVE WEBSITE' : project.category;
+
+  const handleCardClick = (e) => {
+    playClickSound();
+    if (hasInPageStudy && onOpenCaseStudy) {
+      e.preventDefault();
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = e.clientX ? e.clientX - rect.left : rect.width / 2;
+      const y = e.clientY ? e.clientY - rect.top : rect.height / 2;
+      setClickPulse({ id: Date.now(), x, y });
+
+      if (openTimerRef.current) {
+        clearTimeout(openTimerRef.current);
+      }
+      openTimerRef.current = setTimeout(() => {
+        onOpenCaseStudy(project);
+        setClickPulse(null);
+      }, 150);
+    }
+  };
 
   return (
     <motion.div
@@ -34,13 +345,15 @@ function ProjectCard({ project, isFeatured = false }) {
       exit={{ opacity: 0, scale: 0.95 }}
       transition={{ duration: 0.4 }}
     >
-      <a
+      <motion.a
         href={linkUrl}
-        target="_blank"
-        rel="noopener noreferrer"
+        target={hasInPageStudy ? undefined : '_blank'}
+        rel={hasInPageStudy ? undefined : 'noopener noreferrer'}
         onMouseEnter={playHoverSound}
-        onClick={playClickSound}
-        className="no-underline block group space-y-4"
+        onClick={handleCardClick}
+        whileTap={{ scale: 0.975 }}
+        transition={{ type: 'spring', stiffness: 460, damping: 28 }}
+        className="no-underline block group space-y-4 origin-center"
         data-cursor={cursorLabel}
       >
         {/* Thumbnail Container */}
@@ -54,6 +367,21 @@ function ProjectCard({ project, isFeatured = false }) {
             className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#040507]/80 via-transparent to-transparent opacity-60 group-hover:opacity-30 transition-opacity" />
+
+          {/* Click Ripple Microanimation */}
+          <AnimatePresence>
+            {clickPulse && (
+              <motion.span
+                key={clickPulse.id}
+                initial={{ scale: 0, opacity: 0.65 }}
+                animate={{ scale: 12, opacity: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                style={{ left: clickPulse.x, top: clickPulse.y }}
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-14 h-14 rounded-full bg-white/40 blur-[1px] z-20"
+              />
+            )}
+          </AnimatePresence>
 
           {/* Minimal Overlay Badges */}
           <div className="absolute top-4 left-4 right-4 flex items-center justify-between gap-2 z-10 font-mono text-[10px]">
@@ -77,7 +405,7 @@ function ProjectCard({ project, isFeatured = false }) {
           <div className="absolute bottom-4 right-4 z-10 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-y-2 group-hover:translate-y-0">
             <span className="px-3 py-1.5 rounded-full bg-white text-black font-mono text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-xl">
               <span>{actionText}</span>
-              <ExternalLink className="w-3 h-3" />
+              {hasInPageStudy ? <ImageIcon className="w-3 h-3" /> : <ExternalLink className="w-3 h-3" />}
             </span>
           </div>
         </div>
@@ -104,19 +432,42 @@ function ProjectCard({ project, isFeatured = false }) {
             ))}
           </div>
         </div>
-      </a>
+      </motion.a>
     </motion.div>
   );
 }
 
 function Work() {
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuery = searchParams.get('search') || searchParams.get('filter') || '';
   const initialCategory = searchParams.get('category') || 'ALL';
 
   const [activeCategory, setActiveCategory] = useState(initialCategory);
   const [searchQuery, setSearchQuery] = useState(initialQuery);
+  const [studyState, setStudyState] = useState(null);
   const categoryScrollRef = useRef(null);
+
+  const openParamId = searchParams.get('open');
+  const activeStudyProject = useMemo(() => {
+    if (studyState && studyState.locationKey === location.key) {
+      return studyState.project;
+    }
+    if (openParamId) {
+      return projects.find((p) => p.id === openParamId) || null;
+    }
+    return null;
+  }, [studyState, location.key, openParamId]);
+
+  const openStudyProject = (project) => setStudyState({ project, locationKey: location.key });
+  const closeStudyProject = () => {
+    setStudyState(null);
+    if (searchParams.get('open')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('open');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   // Sync state when URL query params change (e.g. clicking Hero links)
   useEffect(() => {
@@ -182,13 +533,14 @@ function Work() {
     { id: 'Graphic & Poster Design', label: 'GRAPHIC & POSTER DESIGN', icon: Smartphone }
   ];
 
-  const { featuredProjects, otherProjects, isDefaultAllView } = useMemo(() => {
+  const { topProject, featuredProjects, otherProjects, isDefaultAllView } = useMemo(() => {
     const isDefault = activeCategory === 'ALL' && searchQuery.trim() === '';
 
     if (isDefault) {
+      const top = projects.find((p) => p.id === TOP_PROJECT_ID) || null;
       const featured = FEATURED_IDS.map((id) => projects.find((p) => p.id === id)).filter(Boolean);
-      const others = projects.filter((p) => !FEATURED_IDS.includes(p.id));
-      return { featuredProjects: featured, otherProjects: others, isDefaultAllView: true };
+      const others = projects.filter((p) => !FEATURED_IDS.includes(p.id) && p.id !== TOP_PROJECT_ID);
+      return { topProject: top, featuredProjects: featured, otherProjects: others, isDefaultAllView: true };
     }
 
     const q = searchQuery.trim().toLowerCase();
@@ -219,7 +571,7 @@ function Work() {
       return titleMatch || subtitleMatch || categoryMatch || summaryMatch || typeTagMatch || roleMatch || toolMatch;
     });
 
-    return { featuredProjects: [], otherProjects: filtered, isDefaultAllView: false };
+    return { topProject: null, featuredProjects: [], otherProjects: filtered, isDefaultAllView: false };
   }, [activeCategory, searchQuery]);
 
   return (
@@ -352,7 +704,22 @@ function Work() {
           <div>
             {isDefaultAllView ? (
               <div className="space-y-12 sm:space-y-16">
-                {/* 1. FEATURED PROJECTS SECTION (SAME 4 AS HOME PAGE) */}
+                {/* LATEST WORK AT TOP OF WORK PAGE (OUTSIDE FEATURED) */}
+                {topProject && (
+                  <div className="space-y-6">
+                    <div className="flex items-center gap-3 font-mono text-xs tracking-[0.25em] text-white/80 uppercase font-bold border-b border-white/10 pb-4">
+                      <Sparkles className="w-4 h-4 text-[#A93207]" />
+                      <span>LATEST CASE STUDY</span>
+                    </div>
+                    <motion.div layout className="grid grid-cols-1 md:grid-cols-2 gap-8 sm:gap-12">
+                      <AnimatePresence>
+                        <ProjectCard key={topProject.id} project={topProject} isFeatured={false} onOpenCaseStudy={openStudyProject} />
+                      </AnimatePresence>
+                    </motion.div>
+                  </div>
+                )}
+
+                {/* 1. FEATURED PROJECTS SECTION (EXACT 4 FROM HOME) */}
                 <div className="space-y-6">
                   <div className="flex items-center gap-3 font-mono text-xs tracking-[0.25em] text-white/80 uppercase font-bold border-b border-white/10 pb-4">
                     <Star className="w-4 h-4 text-[#A93207] fill-current" />
@@ -361,7 +728,7 @@ function Work() {
                   <motion.div layout className="grid grid-cols-1 md:grid-cols-2 gap-8 sm:gap-12">
                     <AnimatePresence>
                       {featuredProjects.map((project) => (
-                        <ProjectCard key={project.id} project={project} isFeatured={true} />
+                        <ProjectCard key={project.id} project={project} isFeatured={true} onOpenCaseStudy={openStudyProject} />
                       ))}
                     </AnimatePresence>
                   </motion.div>
@@ -376,7 +743,7 @@ function Work() {
                   <motion.div layout className="grid grid-cols-1 md:grid-cols-2 gap-8 sm:gap-12">
                     <AnimatePresence>
                       {otherProjects.map((project) => (
-                        <ProjectCard key={project.id} project={project} isFeatured={false} />
+                        <ProjectCard key={project.id} project={project} isFeatured={false} onOpenCaseStudy={openStudyProject} />
                       ))}
                     </AnimatePresence>
                   </motion.div>
@@ -404,6 +771,7 @@ function Work() {
                           key={project.id}
                           project={project}
                           isFeatured={FEATURED_IDS.includes(project.id)}
+                          onOpenCaseStudy={openStudyProject}
                         />
                       ))}
                     </AnimatePresence>
@@ -417,6 +785,12 @@ function Work() {
       </main>
 
       <Footer />
+
+      <CaseStudyModal
+        project={activeStudyProject}
+        onClose={closeStudyProject}
+        onSelectProject={openStudyProject}
+      />
     </div>
   );
 }

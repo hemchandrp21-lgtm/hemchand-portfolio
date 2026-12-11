@@ -1,8 +1,38 @@
 import { useRef } from "react";
+import { Link } from "react-router-dom";
 import { motion, useScroll, useTransform } from "framer-motion";
-import { ExternalLink } from "lucide-react";
+import { ArrowUpRight, ExternalLink } from "lucide-react";
 import { playHoverSound, playClickSound } from "../../utils/audioEngine";
 import { TiltCard } from "./tilt-card";
+
+function SlideLink({ slide, className, title, children }) {
+  if (slide.to) {
+    return (
+      <Link
+        to={slide.to}
+        onMouseEnter={playHoverSound}
+        onClick={playClickSound}
+        className={className}
+        title={title}
+      >
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a
+      href={slide.href}
+      target="_blank"
+      rel="noreferrer"
+      onMouseEnter={playHoverSound}
+      onClick={playClickSound}
+      className={className}
+      title={title}
+    >
+      {children}
+    </a>
+  );
+}
 
 function StackingCard({ slide, index, total, progress, accentColor }) {
   // Stacking calculation supporting dynamic card count
@@ -79,12 +109,8 @@ function StackingCard({ slide, index, total, progress, accentColor }) {
 
           {/* Mobile Image Preview Block */}
           <div className="block lg:hidden my-1 sm:my-2 w-full">
-            <a
-              href={slide.href}
-              target="_blank"
-              rel="noreferrer"
-              onMouseEnter={playHoverSound}
-              onClick={playClickSound}
+            <SlideLink
+              slide={slide}
               className="block w-full h-[150px] xs:h-[180px] sm:h-[210px] rounded-xl sm:rounded-2xl overflow-hidden border border-white/20 relative group/mobpreview shadow-xl no-underline"
               title={`Open ${slide.title}`}
             >
@@ -96,35 +122,31 @@ function StackingCard({ slide, index, total, progress, accentColor }) {
                 className="w-full h-full object-cover object-top group-hover/mobpreview:scale-105 transition-transform duration-500 ease-out"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-50 pointer-events-none" />
-            </a>
+            </SlideLink>
           </div>
 
           {/* Action CTA Button */}
           <div className="pt-1 sm:pt-3">
-            <a
-              href={slide.href}
-              target="_blank"
-              rel="noreferrer"
-              onMouseEnter={playHoverSound}
-              onClick={playClickSound}
+            <SlideLink
+              slide={slide}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 rounded-full bg-white text-black font-mono text-[11px] sm:text-xs font-bold uppercase tracking-wider sm:tracking-widest hover:bg-[#A93207] hover:text-white active:scale-[0.98] transition-all duration-300 shadow-xl group/btn no-underline min-h-[36px] sm:min-h-[40px]"
             >
               <span>{slide.action || "EXPLORE CASE STUDY"}</span>
-              <ExternalLink className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 group-hover/btn:-translate-y-0.5 transition-transform" />
-            </a>
+              {slide.to ? (
+                <ArrowUpRight className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 group-hover/btn:-translate-y-0.5 transition-transform" />
+              ) : (
+                <ExternalLink className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 group-hover/btn:-translate-y-0.5 transition-transform" />
+              )}
+            </SlideLink>
           </div>
         </div>
 
         {/* Right Preview Frame */}
         <div className="relative z-10 hidden lg:flex flex-col justify-center items-end w-[44%] h-full">
-          <a
-            href={slide.href}
-            target="_blank"
-            rel="noreferrer"
-            onMouseEnter={playHoverSound}
-            onClick={playClickSound}
+          <SlideLink
+            slide={slide}
             className="w-full h-full block cursor-pointer group/poster no-underline"
-            title={`Open ${slide.title} live site`}
+            title={`Open ${slide.title}`}
           >
             <TiltCard
               tiltMaxAngleX={12}
@@ -141,7 +163,7 @@ function StackingCard({ slide, index, total, progress, accentColor }) {
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-40 group-hover/preview:opacity-10 transition-opacity pointer-events-none" />
             </TiltCard>
-          </a>
+          </SlideLink>
         </div>
       </motion.div>
     </div>
